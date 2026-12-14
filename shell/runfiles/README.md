@@ -13,9 +13,9 @@ reads.
 manifest, and passes an absolute path through unchecked.
 `rlocation_or_fail <rlocation_path> [test_flag [source_repo]]` returns 1 with an
 error on stderr instead when the path does not exist, and with a `test_flag`,
-one of `test`'s unary file operators such as `-f` or `-x`, also requires the
-path to pass `test <test_flag>`. Under `set -e`, use a plain assignment so that
-the failure aborts the script; `local` and `export` hide the status:
+one of `test`'s POSIX unary file operators such as `-f` or `-x`, also requires
+the path to pass `test <test_flag>`. Under `set -e`, use a plain assignment so
+that the failure aborts the script; `local` and `export` hide the status:
 
 ```sh
 tool="$(rlocation_or_fail my_repo/path/to/tool -x)"

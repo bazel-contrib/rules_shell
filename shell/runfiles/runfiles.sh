@@ -839,7 +839,7 @@ __runfiles_rlocation_or_fail_error() {
 # Prints the runtime location of a data-dependency like rlocation, but returns
 # 1 with an error on stderr when it does not exist, which rlocation does not do
 # for a path missing from a manifest or for an absolute path. With a
-# test_flag, one of test's unary file operators, the path must also pass
+# test_flag, one of test's POSIX unary file operators, the path must also pass
 # `test <test_flag>`, e.g. -x for an executable.
 #
 #   rlocation_or_fail <rlocation_path> [test_flag [source_repo]]
@@ -855,13 +855,13 @@ __runfiles_rlocation_or_fail_error() {
 #   tool="$(rlocation_or_fail my_repo/path/to/tool -x)"
 rlocation_or_fail() {
   __runfiles_debug "INFO[runfiles.sh]: rlocation_or_fail($1): start"
-  # -N is left out: dash's test does not know it.
+  # POSIX's unary file operators only; -t takes a file descriptor.
   case "${2:-}" in
-    ''|-b|-c|-d|-e|-f|-g|-G|-h|-k|-L|-O|-p|-r|-s|-S|-u|-w|-x) ;;
+    ''|-b|-c|-d|-e|-f|-g|-h|-L|-p|-r|-s|-S|-u|-w|-x) ;;
     *)
       __runfiles_rlocation_or_fail_error "$1" "invalid test_flag ($2)" \
         "usage: rlocation_or_fail <rlocation_path> [test_flag [source_repo]]" \
-        "  test_flag: one of -b -c -d -e -f -g -G -h -k -L -O -p -r -s -S -u -w -x"
+        "  test_flag: one of -b -c -d -e -f -g -h -L -p -r -s -S -u -w -x"
       return 1
       ;;
   esac

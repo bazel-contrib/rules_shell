@@ -1277,7 +1277,7 @@ test_rlocation_or_fail_invalid_test_flag() {
   touch "$RUNFILES_DIR/a/file"
   . "$runfiles_lib_path"
 
-  for flag in -q x -N -t -n -z -ef "-f -o"; do
+  for flag in -q x -G -k -N -O -t -n -z -ef "-f -o"; do
     if _rof_out=$(rlocation_or_fail a/file "$flag" 2>"$tmpdir/stderr"); then
       fail "expected rlocation_or_fail a/file $flag to fail, got: $_rof_out"
     fi
