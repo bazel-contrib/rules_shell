@@ -105,11 +105,11 @@
 #
 #     rlocation prints an empty line and returns 0 for a path missing from a
 #     manifest, and passes an absolute path through unchecked.
-#     rlocate_or_fail returns 1 with an error on stderr instead when the path
+#     rlocation_or_fail returns 1 with an error on stderr instead when the path
 #     does not exist, and optionally checks it with `test`; under `set -e`, a
 #     plain assignment (not `local` or `export`) then aborts the script:
 #
-#       tool="$(rlocate_or_fail my_workspace/path/to/tool -x)"
+#       tool="$(rlocation_or_fail my_workspace/path/to/tool -x)"
 #
 # You can skip steps 1 and 2 when setting "use_bash_launcher" attribute in sh_binary or sh_test.
 #

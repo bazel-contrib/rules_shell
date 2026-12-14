@@ -25,18 +25,18 @@ if [[ "${greeting}" != "hello from rules_shell" ]]; then
   exit 1
 fi
 
-checked_bin_path="$(rlocate_or_fail "rules_shell_tests/bash_launcher/bin.sh" -x)"
+checked_bin_path="$(rlocation_or_fail "rules_shell_tests/bash_launcher/bin.sh" -x)"
 if [[ "${checked_bin_path}" != "${bin_path}" ]]; then
-  echo "Expected rlocate_or_fail to return '${bin_path}', got '${checked_bin_path}'"
+  echo "Expected rlocation_or_fail to return '${bin_path}', got '${checked_bin_path}'"
   exit 1
 fi
 
-if missing_err="$(rlocate_or_fail "rules_shell_tests/bash_launcher/missing.txt" 2>&1 >/dev/null)"; then
-  echo "Expected rlocate_or_fail to fail for a missing runfile"
+if missing_err="$(rlocation_or_fail "rules_shell_tests/bash_launcher/missing.txt" 2>&1 >/dev/null)"; then
+  echo "Expected rlocation_or_fail to fail for a missing runfile"
   exit 1
 fi
-expected_err="ERROR[runfiles.sh]: rlocate_or_fail(rules_shell_tests/bash_launcher/missing.txt): cannot find runfile"
+expected_err="ERROR[runfiles.sh]: rlocation_or_fail(rules_shell_tests/bash_launcher/missing.txt): cannot find runfile"
 if [[ "${missing_err}" != "${expected_err}" ]]; then
-  echo "Expected rlocate_or_fail to print '${expected_err}', got '${missing_err}'"
+  echo "Expected rlocation_or_fail to print '${expected_err}', got '${missing_err}'"
   exit 1
 fi

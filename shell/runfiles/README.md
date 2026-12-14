@@ -4,21 +4,21 @@
 written in POSIX shell. `runfiles.bash` is a thin wrapper that sources it, for
 bash scripts and for the `bazel_tools/tools/bash/runfiles/runfiles.bash`
 initialization snippets they already carry. Both expose the same public API:
-`rlocation`, `rlocate_or_fail`, `runfiles_export_envvars`,
+`rlocation`, `rlocation_or_fail`, `runfiles_export_envvars`,
 `runfiles_current_repository` and `runfiles_rlocation_checked`. The header of
 each file documents its initialization snippet and the environment variables it
 reads.
 
 `rlocation` prints an empty line and returns 0 for a path missing from a
 manifest, and passes an absolute path through unchecked.
-`rlocate_or_fail <rlocation_path> [test_flag [source_repo]]` returns 1 with an
+`rlocation_or_fail <rlocation_path> [test_flag [source_repo]]` returns 1 with an
 error on stderr instead when the path does not exist, and with a `test_flag`,
 one of `test`'s unary file operators such as `-f` or `-x`, also requires the
 path to pass `test <test_flag>`. Under `set -e`, use a plain assignment so that
 the failure aborts the script; `local` and `export` hide the status:
 
 ```sh
-tool="$(rlocate_or_fail my_repo/path/to/tool -x)"
+tool="$(rlocation_or_fail my_repo/path/to/tool -x)"
 ```
 
 Under bash the library behaves the way the bash library always has: the

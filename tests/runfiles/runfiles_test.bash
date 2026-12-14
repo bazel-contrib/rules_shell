@@ -777,7 +777,7 @@ function test_runfiles_bash_exports_public_api() {
   source "$runfiles_lib_path"
 
   local f
-  for f in rlocation rlocate_or_fail runfiles_export_envvars \
+  for f in rlocation rlocation_or_fail runfiles_export_envvars \
       runfiles_current_repository runfiles_rlocation_checked; do
     bash -c "[[ \"\$(type -t $f)\" == function ]]" \
       || fail "expected $f to be exported as a function"
@@ -867,10 +867,10 @@ function test_runfiles_bash_manifest_path_with_equals_sign() {
   [[ "$actual" == "$tmpdir/f" ]] || fail "expected the snippet to find the library through out=1.manifest, got: $actual"
 }
 
-# rlocate_or_fail called from a function in a library of another repository
+# rlocation_or_fail called from a function in a library of another repository
 # resolves through that library's repository mapping, as rlocation does, and
 # fails loudly where rlocation would print an empty line.
-function test_rlocate_or_fail_from_library_in_other_repo() {
+function test_rlocation_or_fail_from_library_in_other_repo() {
   local tmpdir="$(mktemp -d $TEST_TMPDIR/tmp.XXXXXXXX)"
   local root="$tmpdir/runfiles"
   mkdir -p "$root/some_repo+/pkg" "$root/realdep+" "$root/mainrepo_dep+"
@@ -881,7 +881,7 @@ some_repo+,dep,realdep+
 EOF
   cat > "$root/some_repo+/pkg/lib.sh" << 'EOF'
 function find_dep() {
-  rlocate_or_fail "$1" -f
+  rlocation_or_fail "$1" -f
 }
 EOF
   export RUNFILES_DIR=
@@ -897,13 +897,13 @@ EOF
 
   [[ "$(find_dep dep/foo)" == "$root/realdep+/foo" ]] \
     || fail "expected $root/realdep+/foo, got: $(find_dep dep/foo)"
-  [[ "$(rlocate_or_fail dep/foo)" == "$root/mainrepo_dep+/foo" ]] || fail
+  [[ "$(rlocation_or_fail dep/foo)" == "$root/mainrepo_dep+/foo" ]] || fail
 
   local out
   if out=$(find_dep dep/missing 2> "$tmpdir/stderr"); then
     fail "expected find_dep dep/missing to fail, got: $out"
   fi
-  [[ "$(< "$tmpdir/stderr")" == *"rlocate_or_fail(dep/missing): cannot find runfile"* ]] \
+  [[ "$(< "$tmpdir/stderr")" == *"rlocation_or_fail(dep/missing): cannot find runfile"* ]] \
     || fail "unexpected stderr: $(< "$tmpdir/stderr")"
 }
 
