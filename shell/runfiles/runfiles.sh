@@ -19,12 +19,13 @@
 # This file is the implementation behind both @rules_shell//shell/runfiles
 # entry points. Sourced directly, it is the POSIX library; runfiles.bash, next
 # to it, is the bash entry point and sources it. The public API is
-# rlocation, runfiles_export_envvars, runfiles_current_repository and
-# runfiles_rlocation_checked. Under bash the caller's repository is detected
-# from BASH_SOURCE and the functions are exported with `export -f`. Under any
-# other shell, runfiles_current_repository needs the caller's script path as
-# its argument, rlocation without a second argument assumes the main
-# repository, and every script has to source the library itself.
+# rlocation, rlocation_or_fail, runfiles_export_envvars,
+# runfiles_current_repository and runfiles_rlocation_checked. Under bash the
+# caller's repository is detected from BASH_SOURCE and the functions are
+# exported with `export -f`. Under any other shell,
+# runfiles_current_repository needs the caller's script path as its argument,
+# rlocation without a second argument assumes the main repository, and every
+# script has to source the library itself.
 #
 # README.md in this directory covers what a lookup costs, with measurements.
 #
@@ -82,6 +83,14 @@
 # 3.  Use rlocation to look up runfile paths.
 #
 #       cat "$(rlocation my_workspace/path/to/my/data.txt)"
+#
+#     rlocation prints an empty line and returns 0 for a path missing from a
+#     manifest, and passes an absolute path through unchecked.
+#     rlocation_or_fail returns 1 with an error on stderr instead when the path
+#     does not exist, and optionally checks it with `test`; under `set -e`, a
+#     plain assignment (not `local` or `export`) then aborts the script:
+#
+#       tool="$(rlocation_or_fail my_workspace/path/to/tool -x)"
 #
 
 # --- Initialization ---
@@ -818,6 +827,76 @@ rlocation() {
   runfiles_rlocation_checked "$_rf_rl_path"
 }
 
+# Print rlocation_or_fail's error for $1 with message $2, then any extra lines.
+__runfiles_rlocation_or_fail_error() {
+  printf '%s\n' >&2 "ERROR[runfiles.sh]: rlocation_or_fail($1): $2"
+  shift 2
+  if [ "$#" -gt 0 ]; then
+    printf '%s\n' >&2 "$@"
+  fi
+}
+
+# Prints the runtime location of a data-dependency like rlocation, but returns
+# 1 with an error on stderr when it does not exist, which rlocation does not do
+# for a path missing from a manifest or for an absolute path. With a
+# test_flag, one of test's POSIX unary file operators, the path must also pass
+# `test <test_flag>`, e.g. -x for an executable.
+#
+#   rlocation_or_fail <rlocation_path> [test_flag [source_repo]]
+#
+# source_repo is rlocation's second argument. Without it the repository is
+# chosen as for rlocation: the caller's under bash, the main one under a POSIX
+# shell. Pass an empty test_flag to give source_repo alone.
+#
+# Under `set -e` only a plain assignment aborts on failure, since
+# `local x="$(...)"` and `export x="$(...)"` return the status of local or
+# export:
+#
+#   tool="$(rlocation_or_fail my_repo/path/to/tool -x)"
+rlocation_or_fail() {
+  __runfiles_debug "INFO[runfiles.sh]: rlocation_or_fail($1): start"
+  # POSIX's unary file operators only; -t takes a file descriptor.
+  case "${2:-}" in
+    ''|-b|-c|-d|-e|-f|-g|-h|-L|-p|-r|-s|-S|-u|-w|-x) ;;
+    *)
+      __runfiles_rlocation_or_fail_error "$1" "invalid test_flag ($2)" \
+        "usage: rlocation_or_fail <rlocation_path> [test_flag [source_repo]]" \
+        "  test_flag: one of -b -c -d -e -f -g -h -L -p -r -s -S -u -w -x"
+      return 1
+      ;;
+  esac
+  if [ -n "${3+x}" ]; then
+    _rf_of_path=$(rlocation "$1" "$3") || _rf_of_path=
+  elif [ -n "${BASH_VERSION:-}" ] && [ -f "${RUNFILES_REPO_MAPPING:-}" ] &&
+    ! __runfiles_is_abs "$1" && [ "${1#*/}" != "$1" ] && [ -n "${1#*/}" ]; then
+    # Only a path with a repository mapping lookup ahead of it, as rlocation
+    # decides, needs the caller's repository. Idx 1 is rlocation_or_fail's
+    # caller, whose repository rlocation would have detected had it been
+    # called directly; an empty result is the main repository. The status is
+    # ignored, as in rlocation.
+    __runfiles_current_repository 1 || true
+    _rf_of_path=$(rlocation "$1" "$_rf_cr_out") || _rf_of_path=
+  else
+    _rf_of_path=$(rlocation "$1") || _rf_of_path=
+  fi
+  if [ -z "$_rf_of_path" ]; then
+    __runfiles_rlocation_or_fail_error "$1" "cannot find runfile"
+    return 1
+  fi
+  # rlocation passes an absolute path through unchecked; every other path it
+  # prints has already passed this check.
+  if ! [ -e "$_rf_of_path" ]; then
+    __runfiles_rlocation_or_fail_error "$1" "($_rf_of_path) does not exist"
+    return 1
+  fi
+  if [ -n "${2:-}" ] && ! test "$2" "$_rf_of_path"; then
+    __runfiles_rlocation_or_fail_error "$1" \
+      "($_rf_of_path) does not pass test $2"
+    return 1
+  fi
+  printf '%s\n' "$_rf_of_path"
+}
+
 # Exports the environment variables that subprocesses need in order to use
 # runfiles.
 # If a subprocess is a Bazel-built binary rule that also uses the runfiles
@@ -1207,7 +1286,9 @@ if [ -n "${BASH_VERSION:-}" ]; then
     __runfiles_current_repository \
     __runfiles_normalize_rlocation_path \
     __runfiles_resolve_manifest_target \
+    __runfiles_rlocation_or_fail_error \
     rlocation \
+    rlocation_or_fail \
     runfiles_export_envvars \
     runfiles_current_repository \
     runfiles_rlocation_checked; do
