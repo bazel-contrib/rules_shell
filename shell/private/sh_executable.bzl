@@ -105,6 +105,9 @@ def _sh_executable_impl(ctx):
     if targets_windows:
         main_executable = _launcher_for_windows(ctx, entrypoint, src)
         direct_files.append(main_executable)
+        sh_toolchain = ctx.toolchains[_SH_TOOLCHAIN_TYPE]
+        if main_executable != entrypoint and getattr(sh_toolchain, "shell", None):
+            runfiles = runfiles.merge(sh_toolchain.shell_runfiles)
     else:
         main_executable = entrypoint
 
@@ -160,13 +163,10 @@ def _create_windows_exe_launcher(ctx, sh_toolchain, primary_output):
     launch_info.add("binary_type=Bash")
     launch_info.add(ctx.workspace_name, format = "workspace_name=%s")
     launch_info.add("1" if ctx.configuration.runfiles_enabled() else "0", format = "symlink_runfiles_enabled=%s")
-    launch_info.add(sh_toolchain.path, format = "bash_bin_path=%s")
-    bash_file_short_path = primary_output.short_path
-    if bash_file_short_path.startswith("../"):
-        bash_file_rlocationpath = bash_file_short_path[3:]
-    else:
-        bash_file_rlocationpath = ctx.workspace_name + "/" + bash_file_short_path
-    launch_info.add(bash_file_rlocationpath, format = "bash_file_rlocationpath=%s")
+    shell = getattr(sh_toolchain, "shell", None)
+    bash_bin_path = _to_rlocation_path(ctx, shell) if shell else sh_toolchain.path
+    launch_info.add(bash_bin_path, format = "bash_bin_path=%s")
+    launch_info.add(_to_rlocation_path(ctx, primary_output), format = "bash_file_rlocationpath=%s")
 
     launcher_artifact = sh_toolchain.launcher
     ctx.actions.run(
@@ -188,7 +188,7 @@ def _launcher_for_windows(ctx, primary_output, main_file):
 
     # bazel_tools should always registers a toolchain for Windows, but it may have an empty path.
     sh_toolchain = ctx.toolchains[_SH_TOOLCHAIN_TYPE]
-    if not sh_toolchain or not sh_toolchain.path:
+    if not sh_toolchain or not (sh_toolchain.path or getattr(sh_toolchain, "shell", None)):
         # Let fail print the toolchain type with an apparent repo name.
         fail(
             """No suitable shell toolchain found:
