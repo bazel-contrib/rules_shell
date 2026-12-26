@@ -869,7 +869,8 @@ function test_runfiles_bash_manifest_path_with_equals_sign() {
 
 # rlocation_or_fail called from a function in a library of another repository
 # resolves through that library's repository mapping, as rlocation does, and
-# fails loudly where rlocation would print an empty line.
+# fails loudly where rlocation would print an empty line. An explicit empty
+# source_repo selects the main repository's mapping, as it does for rlocation.
 function test_rlocation_or_fail_from_library_in_other_repo() {
   local tmpdir="$(mktemp -d $TEST_TMPDIR/tmp.XXXXXXXX)"
   local root="$tmpdir/runfiles"
@@ -881,7 +882,10 @@ some_repo+,dep,realdep+
 EOF
   cat > "$root/some_repo+/pkg/lib.sh" << 'EOF'
 function find_dep() {
-  rlocation_or_fail "$1" -f
+  rlocation_or_fail "$1"
+}
+function find_dep_from_main() {
+  rlocation_or_fail "$1" ""
 }
 EOF
   export RUNFILES_DIR=
@@ -897,6 +901,8 @@ EOF
 
   [[ "$(find_dep dep/foo)" == "$root/realdep+/foo" ]] \
     || fail "expected $root/realdep+/foo, got: $(find_dep dep/foo)"
+  [[ "$(find_dep_from_main dep/foo)" == "$root/mainrepo_dep+/foo" ]] \
+    || fail "expected $root/mainrepo_dep+/foo, got: $(find_dep_from_main dep/foo)"
   [[ "$(rlocation_or_fail dep/foo)" == "$root/mainrepo_dep+/foo" ]] || fail
 
   local out

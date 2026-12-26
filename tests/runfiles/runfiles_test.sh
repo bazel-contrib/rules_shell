@@ -1179,34 +1179,21 @@ assert_rlocation_or_fail_fails() {
   [ -z "$_rof_out" ] || fail "expected no output from rlocation_or_fail $*, got: $_rof_out"
   _rof_err=$(cat "$tmpdir/stderr")
   case "$_rof_err" in
-    *"ERROR[runfiles.sh]: rlocation_or_fail($1): "*"$expected_error") ;;
+    *"ERROR[runfiles.sh]: rlocation_or_fail(${1:-}): "*"$expected_error") ;;
     *) fail "unexpected stderr from rlocation_or_fail $*: $_rof_err" ;;
   esac
 }
 
-# The lookups shared by the manifest and directory tests: a/file and a/exe
-# exist under $1, a/missing does not, and a/gone is listed but deleted.
+# The lookups shared by the manifest and directory tests: a/file exists under
+# $1, a/missing does not, and a/gone is listed but deleted.
 assert_rlocation_or_fail_lookups() {
   [ "$(rlocation_or_fail a/file)" = "$1/file" ] || fail
-  [ "$(rlocation_or_fail a/file -f)" = "$1/file" ] || fail
-  [ "$(rlocation_or_fail a -d)" = "$1" ] || fail
-  # An empty test_flag tests nothing.
-  [ "$(rlocation_or_fail a/file "")" = "$1/file" ] || fail
+  [ "$(rlocation_or_fail a)" = "$1" ] || fail
 
   expected_error="cannot find runfile"
   assert_rlocation_or_fail_fails a/missing
-  assert_rlocation_or_fail_fails a/missing -f
   assert_rlocation_or_fail_fails a/gone
   assert_rlocation_or_fail_fails ../a/file
-
-  # MSYS bash judges -x by extension and shebang rather than mode bits.
-  if ! is_windows; then
-    [ "$(rlocation_or_fail a/exe -x)" = "$1/exe" ] || fail
-    expected_error="($1/file) does not pass test -x"
-    assert_rlocation_or_fail_fails a/file -x
-  fi
-  expected_error="($1/file) does not pass test -d"
-  assert_rlocation_or_fail_fails a/file -d
 }
 
 # rlocation prints an empty line and returns 0 for a path missing from the
@@ -1215,14 +1202,12 @@ test_rlocation_or_fail_manifest_based() {
   tmpdir="$TEST_TMPDIR/test_rlocation_or_fail_manifest_based"
   rm -rf "$tmpdir"
   mkdir -p "$tmpdir/a"
-  touch "$tmpdir/a/file" "$tmpdir/a/exe"
-  chmod +x "$tmpdir/a/exe"
+  touch "$tmpdir/a/file"
   export RUNFILES_DIR=
   export RUNFILES_MANIFEST_FILE="$tmpdir/foo.runfiles_manifest"
   cat > "$RUNFILES_MANIFEST_FILE" <<EOF
 a $tmpdir/a
 a/file $tmpdir/a/file
-a/exe $tmpdir/a/exe
 a/gone $tmpdir/a/gone
 EOF
   . "$runfiles_lib_path"
@@ -1237,8 +1222,7 @@ test_rlocation_or_fail_directory_based() {
   export RUNFILES_DIR="$tmpdir/mock/runfiles"
   export RUNFILES_MANIFEST_FILE=
   mkdir -p "$RUNFILES_DIR/a"
-  touch "$RUNFILES_DIR/a/file" "$RUNFILES_DIR/a/exe"
-  chmod +x "$RUNFILES_DIR/a/exe"
+  touch "$RUNFILES_DIR/a/file"
   . "$runfiles_lib_path"
 
   assert_rlocation_or_fail_lookups "$RUNFILES_DIR/a"
@@ -1258,18 +1242,14 @@ test_rlocation_or_fail_absolute_path() {
   [ "$(rlocation "$tmpdir/missing")" = "$tmpdir/missing" ] \
     || fail "expected rlocation to pass the absolute path through"
   [ "$(rlocation_or_fail "$tmpdir/file")" = "$tmpdir/file" ] || fail
-  [ "$(rlocation_or_fail "$tmpdir/file" -f)" = "$tmpdir/file" ] || fail
   expected_error="($tmpdir/missing) does not exist"
   assert_rlocation_or_fail_fails "$tmpdir/missing"
-  assert_rlocation_or_fail_fails "$tmpdir/missing" -f
-  expected_error="($tmpdir/file) does not pass test -d"
-  assert_rlocation_or_fail_fails "$tmpdir/file" -d
 }
 
-# A test_flag that is not a unary file operator is a usage error, reported
-# before any lookup.
-test_rlocation_or_fail_invalid_test_flag() {
-  tmpdir="$TEST_TMPDIR/test_rlocation_or_fail_invalid_test_flag"
+# rlocation_or_fail takes rlocation's one or two arguments; any other count is
+# a usage error, reported before any lookup.
+test_rlocation_or_fail_usage_error() {
+  tmpdir="$TEST_TMPDIR/test_rlocation_or_fail_usage_error"
   rm -rf "$tmpdir"
   export RUNFILES_DIR="$tmpdir/mock/runfiles"
   export RUNFILES_MANIFEST_FILE=
@@ -1277,20 +1257,9 @@ test_rlocation_or_fail_invalid_test_flag() {
   touch "$RUNFILES_DIR/a/file"
   . "$runfiles_lib_path"
 
-  for flag in -q x -G -k -N -O -t -n -z -ef "-f -o"; do
-    if _rof_out=$(rlocation_or_fail a/file "$flag" 2>"$tmpdir/stderr"); then
-      fail "expected rlocation_or_fail a/file $flag to fail, got: $_rof_out"
-    fi
-    [ -z "$_rof_out" ] || fail "expected no output for test_flag $flag, got: $_rof_out"
-    _rof_err=$(cat "$tmpdir/stderr")
-    case "$_rof_err" in
-      *"ERROR[runfiles.sh]: rlocation_or_fail(a/file): invalid test_flag ($flag)"*"usage: rlocation_or_fail <rlocation_path> [test_flag [source_repo]]"*) ;;
-      *) fail "expected a usage error for test_flag $flag, got: $_rof_err" ;;
-    esac
-    case "$_rof_err" in
-      *"does not pass test"*) fail "unexpected test failure message for test_flag $flag: $_rof_err" ;;
-    esac
-  done
+  expected_error="usage: rlocation_or_fail <rlocation_path> [source_repo]"
+  assert_rlocation_or_fail_fails
+  assert_rlocation_or_fail_fails a/file "" extra
 }
 
 # The error names the path exactly as given, even where dash's echo would
@@ -1327,9 +1296,10 @@ test_rlocation_or_fail_aborts_under_set_e() {
   [ "${output#*reached}" = "$output" ] || fail "expected the script not to run past the lookup"
 }
 
-# The source repository given as the third argument selects the repository
-# mapping, as rlocation's second does. Without it, a caller in the main
-# repository gets the main repository's mapping, under any shell.
+# The source repository given as the second argument selects the repository
+# mapping, as it does for rlocation; an empty one selects the main
+# repository's. Without it, a caller in the main repository gets the main
+# repository's mapping, under any shell.
 test_rlocation_or_fail_with_repo_mapping() {
   tmpdir="$TEST_TMPDIR/test_rlocation_or_fail_with_repo_mapping"
   rm -rf "$tmpdir"
@@ -1343,12 +1313,11 @@ some_repo+,dep,realdep+
 EOF
   . "$runfiles_lib_path"
 
-  [ "$(rlocation_or_fail dep/foo "" some_repo+)" = "$RUNFILES_DIR/realdep+/foo" ] || fail
-  [ "$(rlocation_or_fail dep/foo -f some_repo+)" = "$RUNFILES_DIR/realdep+/foo" ] || fail
-  [ "$(rlocation_or_fail dep/foo "" "")" = "$RUNFILES_DIR/mainrepo_dep+/foo" ] || fail
+  [ "$(rlocation_or_fail dep/foo some_repo+)" = "$RUNFILES_DIR/realdep+/foo" ] || fail
+  [ "$(rlocation_or_fail dep/foo "")" = "$RUNFILES_DIR/mainrepo_dep+/foo" ] || fail
   [ "$(rlocation_or_fail dep/foo)" = "$RUNFILES_DIR/mainrepo_dep+/foo" ] || fail
   expected_error="cannot find runfile"
-  assert_rlocation_or_fail_fails dep/foo "" other_repo+
+  assert_rlocation_or_fail_fails dep/foo other_repo+
 }
 
 # Under bash, rlocation_or_fail resolves the repository mapping from its
@@ -1370,7 +1339,7 @@ test_rlocation_or_fail_auto_detects_source_repo_under_bash() {
 some_repo+,dep,realdep+
 EOF
   for caller in "$root/some_repo+/pkg/caller.sh" "$root/_main/pkg/caller.sh"; do
-    printf '#!/usr/bin/env bash\n. "%s"\nrlocation_or_fail dep/foo -f\n' "$runfiles_lib_path" > "$caller"
+    printf '#!/usr/bin/env bash\n. "%s"\nrlocation_or_fail dep/foo\n' "$runfiles_lib_path" > "$caller"
   done
   cat > "$tmpdir/manifest" <<EOF
 _repo_mapping $root/_repo_mapping
@@ -1435,7 +1404,7 @@ main() {
     test_rlocation_or_fail_manifest_based
     test_rlocation_or_fail_directory_based
     test_rlocation_or_fail_absolute_path
-    test_rlocation_or_fail_invalid_test_flag
+    test_rlocation_or_fail_usage_error
     test_rlocation_or_fail_message_keeps_backslashes
     test_rlocation_or_fail_aborts_under_set_e
     test_rlocation_or_fail_with_repo_mapping
