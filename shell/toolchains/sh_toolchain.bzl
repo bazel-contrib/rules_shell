@@ -17,10 +17,16 @@ visibility("public")
 
 def _sh_toolchain_impl(ctx):
     """sh_toolchain rule implementation."""
+    shell = ctx.file.shell
+    shell_runfiles = None
+    if shell:
+        shell_runfiles = ctx.runfiles([shell]).merge(ctx.attr.shell[DefaultInfo].default_runfiles)
     return [
         platform_common.ToolchainInfo(
             path = ctx.attr.path,
             launcher = ctx.executable.launcher,
+            shell = shell,
+            shell_runfiles = shell_runfiles,
         ),
     ]
 
@@ -40,8 +46,15 @@ sh_toolchain = rule(
             executable = True,
         ),
         "path": attr.string(
-            doc = "Absolute path to the shell interpreter.",
-            mandatory = True,
+            doc = """Absolute path to the shell interpreter. Used in the shebang of the
+`use_bash_launcher` launcher, and by the Windows launcher unless 'shell' is set.""",
+        ),
+        "shell": attr.label(
+            doc = """The shell interpreter as a file target. When set, its runfiles are added to
+sh_binary and sh_test targets built for Windows, and their launcher runs it from runfiles
+instead of from 'path'.""",
+            cfg = "target",
+            allow_single_file = True,
         ),
     },
     implementation = _sh_toolchain_impl,
